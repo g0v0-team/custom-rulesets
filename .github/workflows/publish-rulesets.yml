@@ -198,7 +198,7 @@ jobs:
       - name: Checkout server repository
         uses: actions/checkout@v7
         with:
-          repository: GooGuTeam/g0v0-server
+          repository: g0v0-team/g0v0-server
           path: server-repo
 
       - name: Download artifacts
