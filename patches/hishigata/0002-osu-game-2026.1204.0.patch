@@ -1,0 +1,12 @@
+diff --git a/osu.Game.Rulesets.Hishigata/osu.Game.Rulesets.Hishigata.csproj b/osu.Game.Rulesets.Hishigata/osu.Game.Rulesets.Hishigata.csproj
+index 31ff102..cbfe6f1 100644
+--- a/osu.Game.Rulesets.Hishigata/osu.Game.Rulesets.Hishigata.csproj
++++ b/osu.Game.Rulesets.Hishigata/osu.Game.Rulesets.Hishigata.csproj
+@@ -10,6 +10,6 @@
+     <AssemblyName>osu.Game.Rulesets.Hishigata</AssemblyName>
+   </PropertyGroup>
+   <ItemGroup>
+-    <PackageReference Include="ppy.osu.Game" Version="2026.916.0" />
++    <PackageReference Include="ppy.osu.Game" Version="2026.1204.0" />
+   </ItemGroup>
+ </Project>

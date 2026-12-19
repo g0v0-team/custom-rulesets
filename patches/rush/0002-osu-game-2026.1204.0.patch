@@ -1,0 +1,12 @@
+diff --git a/osu.Game.Rulesets.Rush/osu.Game.Rulesets.Rush.csproj b/osu.Game.Rulesets.Rush/osu.Game.Rulesets.Rush.csproj
+index 97920c3..2cc4023 100644
+--- a/osu.Game.Rulesets.Rush/osu.Game.Rulesets.Rush.csproj
++++ b/osu.Game.Rulesets.Rush/osu.Game.Rulesets.Rush.csproj
+@@ -33,6 +33,6 @@
+     </EmbeddedResource>
+   </ItemGroup>
+   <ItemGroup>
+-    <PackageReference Include="ppy.osu.Game" Version="2026.916.0" />
++    <PackageReference Include="ppy.osu.Game" Version="2026.1204.0" />
+   </ItemGroup>
+ </Project>
