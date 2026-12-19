@@ -16,11 +16,15 @@ This project produces patched rulesets to add ruleset id for [g0v0-server](https
 
 Each ruleset has its own patch directory under `patches/<ruleset>/`. Patch files are named with a
 zero-padded numeric prefix and applied in lexicographical order (`0001-...`, `0002-...`, ...), so
-new patches can be added without modifying existing ones.
+new patches can be added without modifying existing ones. Dependency version bumps (for example
+`0002-osu-game-2026.1204.0.patch`) and API compatibility fixes are kept as patches in the same
+directory.
 
 ## Releases
 
 Pushing a tag (for example `2026.912.1`) builds every ruleset and publishes the DLLs as a GitHub release.
+If a ruleset fails to apply its patches or fails to build, it is skipped with a GitHub annotation
+and only the successfully built rulesets are published and registered in the server definitions.
 
 The tag is stamped into the built assemblies, so `Assembly.GetName().Version` returns `{tag}.0`
 (for example `2026.912.1.0`) and `AssemblyInformationalVersion` returns `{tag}+{upstream commit}`.

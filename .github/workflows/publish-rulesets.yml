@@ -89,47 +89,74 @@ jobs:
           path: repos/${{ matrix.id }}
 
       - name: Apply patches
+        id: apply_patches
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
 
           patch_dir="$GITHUB_WORKSPACE/patches/${{ matrix.id }}"
           if [ ! -d "$patch_dir" ]; then
-            echo "::error::Patch directory not found: $patch_dir"
+            echo "::error title=Patch failed (${{ matrix.id }})::Patch directory not found: $patch_dir"
             exit 1
           fi
 
           # Apply patches in lexicographical order (e.g. 0001-..., 0002-...).
           mapfile -t patches < <(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | LC_ALL=C sort)
           if [ ${#patches[@]} -eq 0 ]; then
-            echo "::error::No patch files found in $patch_dir"
+            echo "::error title=Patch failed (${{ matrix.id }})::No patch files found in $patch_dir"
             exit 1
           fi
 
           for patch in "${patches[@]}"; do
             echo "::group::Applying $(basename "$patch")"
             cat "$patch"
-            git -C "repos/${{ matrix.id }}" apply --verbose "$patch"
+            if ! git -C "repos/${{ matrix.id }}" apply --verbose "$patch"; then
+              echo "::error title=Patch failed (${{ matrix.id }})::Failed to apply $(basename "$patch"); this ruleset will be excluded from the release"
+              echo "::endgroup::"
+              exit 1
+            fi
             echo "::endgroup::"
           done
 
       - name: Restore and publish
+        id: build
+        if: steps.apply_patches.outcome == 'success'
+        continue-on-error: true
         working-directory: repos/${{ matrix.id }}
+        shell: bash
         env:
           RULESET_VERSION: ${{ needs.version.outputs.version }}
           RULESET_ASSEMBLY_VERSION: ${{ needs.version.outputs.assembly-version }}
+          RULESET_ID: ${{ matrix.id }}
         run: |
-          dotnet restore "${{ matrix.project }}"
-          dotnet publish "${{ matrix.project }}" --configuration Release --output "${{ github.workspace }}/build/${{ matrix.id }}" \
+          set -euo pipefail
+
+          if ! dotnet restore "${{ matrix.project }}"; then
+            echo "::error title=Build failed ($RULESET_ID)::dotnet restore failed; this ruleset will be excluded from the release"
+            exit 1
+          fi
+
+          if ! dotnet publish "${{ matrix.project }}" --configuration Release --output "${{ github.workspace }}/build/${RULESET_ID}" \
             -p:Version="$RULESET_VERSION" \
             -p:AssemblyVersion="$RULESET_ASSEMBLY_VERSION" \
-            -p:FileVersion="$RULESET_ASSEMBLY_VERSION"
+            -p:FileVersion="$RULESET_ASSEMBLY_VERSION"; then
+            echo "::error title=Build failed ($RULESET_ID)::dotnet publish failed; this ruleset will be excluded from the release"
+            exit 1
+          fi
 
       - name: Verify ruleset DLL version
+        id: verify
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        shell: bash
         env:
           RULESET_DLL: build/${{ matrix.id }}/${{ matrix.dll }}
           RULESET_ASSEMBLY_VERSION: ${{ needs.version.outputs.assembly-version }}
+          RULESET_ID: ${{ matrix.id }}
         run: |
+          set -euo pipefail
+
           cat > /tmp/assembly-version.fsx <<'EOF'
           open System
           open System.Reflection
@@ -143,23 +170,43 @@ jobs:
               eprintfn "Expected assembly version %s, got %O" expected actual
               exit 1
           EOF
-          dotnet fsi /tmp/assembly-version.fsx
 
-      - name: Collect ruleset DLL
-        run: |
-          mkdir -p artifacts/${{ matrix.id }}
-          source="build/${{ matrix.id }}/${{ matrix.dll }}"
-          if [ ! -f "$source" ]; then
-            echo "Expected DLL not found at $source" >&2
+          if ! dotnet fsi /tmp/assembly-version.fsx; then
+            echo "::error title=DLL verification failed ($RULESET_ID)::Assembly version check failed; this ruleset will be excluded from the release"
             exit 1
           fi
-          cp "$source" "artifacts/${{ matrix.id }}/${{ matrix.dll }}"
+
+      - name: Collect ruleset DLL
+        id: collect
+        if: steps.verify.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          RULESET_ID: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+
+          source="build/${RULESET_ID}/${{ matrix.dll }}"
+          if [ ! -f "$source" ]; then
+            echo "::error title=Artifact missing ($RULESET_ID)::Expected DLL not found at $source"
+            exit 1
+          fi
+          mkdir -p "artifacts/${RULESET_ID}"
+          cp "$source" "artifacts/${RULESET_ID}/${{ matrix.dll }}"
 
       - name: Upload artifact
+        id: upload
+        if: steps.collect.outcome == 'success'
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.id }}
           path: artifacts/${{ matrix.id }}
+
+      - name: Report artifact upload failure
+        if: steps.upload.outcome == 'failure'
+        shell: bash
+        run: echo "::error title=Artifact upload failed (${{ matrix.id }})::The DLL was built but uploading its artifact failed"
 
   release:
     runs-on: ubuntu-latest
@@ -170,6 +217,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download artifacts
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           path: release-assets
@@ -188,17 +236,42 @@ jobs:
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
       - name: Publish release
+        shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.version.outputs.tag }}
         run: |
-          notes="Automated release generated on $(date -u '+%Y-%m-%d')."
+          set -euo pipefail
           shopt -s nullglob
+
           assets=(release-assets/*/*.dll)
           if [ ${#assets[@]} -eq 0 ]; then
-            echo "No assets found to upload" >&2
+            echo "::error title=Release skipped (${TAG_NAME})::No ruleset DLL was built successfully; no release was created"
             exit 1
           fi
+
+          expected=()
+          for dir in patches/*/; do
+            [ -d "$dir" ] && expected+=("$(basename "$dir")")
+          done
+
+          included=()
+          missing=()
+          for id in "${expected[@]}"; do
+            if compgen -G "release-assets/${id}/*.dll" > /dev/null; then
+              included+=("$id")
+            else
+              missing+=("$id")
+            fi
+          done
+
+          notes="Automated modified (g0v0) ruleset release generated on $(date -u '+%Y-%m-%d')."
+          notes+=$'\n\n'"Included rulesets: ${included[*]}"
+          if [ ${#missing[@]} -gt 0 ]; then
+            notes+=$'\n\n'"Skipped rulesets (patch or build failed): ${missing[*]}"
+            echo "::warning title=Skipped rulesets (${TAG_NAME})::The following rulesets were not included in this release: ${missing[*]}"
+          fi
+
           gh release create "$TAG_NAME" "${assets[@]}" --title "$TAG_NAME" --notes "$notes"
 
   update-definitions:
@@ -223,6 +296,7 @@ jobs:
           path: server-repo
 
       - name: Download artifacts
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           path: release-assets
@@ -240,16 +314,77 @@ jobs:
           fi
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
-      - name: Move DLLs to a specific folder
+      - name: Collect built rulesets
+        id: collect
+        shell: bash
         run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          dlls=(release-assets/*/*.dll)
+          if [ ${#dlls[@]} -eq 0 ]; then
+            echo "::error title=Definitions update skipped::No ruleset DLL was built successfully; nothing to register"
+            exit 1
+          fi
+
+          missing=()
+          for dir in workflow-repo/patches/*/; do
+            id="$(basename "$dir")"
+            if ! compgen -G "release-assets/${id}/*.dll" > /dev/null; then
+              missing+=("$id")
+            fi
+          done
+
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "partial=true" >> "$GITHUB_OUTPUT"
+            echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Partial ruleset build::Failed rulesets: ${missing[*]}. Existing server definitions for them will be preserved."
+          else
+            echo "partial=false" >> "$GITHUB_OUTPUT"
+            echo "missing=" >> "$GITHUB_OUTPUT"
+          fi
+
           mkdir -p workflow-repo/current-rulesets
-          find release-assets -name "*.dll" -exec mv {} workflow-repo/current-rulesets \;
+          for dll in "${dlls[@]}"; do
+            mv "$dll" workflow-repo/current-rulesets/
+          done
 
       - name: Generate definitions
+        shell: bash
+        env:
+          RULESET_VERSION: ${{ steps.version.outputs.tag }}
+          PARTIAL: ${{ steps.collect.outputs.partial }}
         run: |
-          dotnet run --project CustomRulesetMetadataGenerator -- mods ./current-rulesets -o ../server-repo/static/mods.json
-          dotnet run --project CustomRulesetMetadataGenerator -- ruleset-version ./current-rulesets ${{ steps.version.outputs.tag }} -o ../server-repo/static/custom_ruleset_version_hash.json --current ../server-repo/static/custom_ruleset_version_hash.json
-          dotnet run --project CustomRulesetMetadataGenerator -- schemas ./current-rulesets -o ./schema.json
+          set -euo pipefail
+          dotnet run --project CustomRulesetMetadataGenerator -- mods ./current-rulesets -o ./mods.generated.json
+
+          if [ "$PARTIAL" = "true" ]; then
+            # Keep existing mod definitions for rulesets that failed to build.
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          existing_path = Path('../server-repo/static/mods.json')
+          generated = json.loads(Path('./mods.generated.json').read_text(encoding='utf-8'))
+          existing = json.loads(existing_path.read_text(encoding='utf-8'))
+
+          generated_by_name = {entry['Name']: entry for entry in generated}
+          merged = [generated_by_name.pop(entry['Name'], entry) for entry in existing]
+          merged.extend(generated_by_name.values())
+
+          existing_path.write_text(json.dumps(merged, indent=2, ensure_ascii=False), encoding='utf-8')
+          PY
+          else
+            cp ./mods.generated.json ../server-repo/static/mods.json
+          fi
+
+          dotnet run --project CustomRulesetMetadataGenerator -- ruleset-version ./current-rulesets "$RULESET_VERSION" -o ../server-repo/static/custom_ruleset_version_hash.json --current ../server-repo/static/custom_ruleset_version_hash.json
+
+          if [ "$PARTIAL" = "true" ]; then
+            echo "Skipping schema generation because some rulesets failed to build."
+          else
+            dotnet run --project CustomRulesetMetadataGenerator -- schemas ./current-rulesets -o ./schema.json
+          fi
         working-directory: workflow-repo
 
       - name: Install uv
@@ -259,8 +394,17 @@ jobs:
           working-directory: server-repo
 
       - name: Generate Python definitions
+        if: steps.collect.outputs.partial != 'true'
         run: uv run python ./scripts/generate_ruleset_attributes.py ../workflow-repo/schema.json ${{ steps.version.outputs.tag }}
         working-directory: server-repo
+
+      - name: Report skipped performance model update
+        if: steps.collect.outputs.partial == 'true'
+        shell: bash
+        env:
+          MISSING: ${{ steps.collect.outputs.missing }}
+        run: |
+          echo "::warning title=Performance model not regenerated (${{ steps.version.outputs.tag }})::Skipped app/models/performance.py update because these rulesets failed to build: ${MISSING}"
 
       - name: Create pull request with changes
         uses: peter-evans/create-pull-request@v8
