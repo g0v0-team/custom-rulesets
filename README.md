@@ -12,6 +12,12 @@ This project produces patched rulesets to add ruleset id for [g0v0-server](https
 | hishigata | [LumpBloom7/hishigata](https://github.com/LumpBloom7/hishigata) | hishigata  | 13        |
 | soyokaze! | [goodtrailer/soyokaze](https://github.com/goodtrailer/soyokaze) | soyokaze   | 14        |
 
+## Patches
+
+Each ruleset has its own patch directory under `patches/<ruleset>/`. Patch files are named with a
+zero-padded numeric prefix and applied in lexicographical order (`0001-...`, `0002-...`, ...), so
+new patches can be added without modifying existing ones.
+
 ## Releases
 
 Pushing a tag (for example `2026.912.1`) builds every ruleset and publishes the DLLs as a GitHub release.

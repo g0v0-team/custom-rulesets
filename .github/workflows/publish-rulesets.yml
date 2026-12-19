@@ -88,9 +88,30 @@ jobs:
           repository: ${{ matrix.repository }}
           path: repos/${{ matrix.id }}
 
-      - name: Apply patch
+      - name: Apply patches
+        shell: bash
         run: |
-          git -C repos/${{ matrix.id }} apply < "${{ github.workspace }}/patches/${{ matrix.id }}.patch"
+          set -euo pipefail
+
+          patch_dir="$GITHUB_WORKSPACE/patches/${{ matrix.id }}"
+          if [ ! -d "$patch_dir" ]; then
+            echo "::error::Patch directory not found: $patch_dir"
+            exit 1
+          fi
+
+          # Apply patches in lexicographical order (e.g. 0001-..., 0002-...).
+          mapfile -t patches < <(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | LC_ALL=C sort)
+          if [ ${#patches[@]} -eq 0 ]; then
+            echo "::error::No patch files found in $patch_dir"
+            exit 1
+          fi
+
+          for patch in "${patches[@]}"; do
+            echo "::group::Applying $(basename "$patch")"
+            cat "$patch"
+            git -C "repos/${{ matrix.id }}" apply --verbose "$patch"
+            echo "::endgroup::"
+          done
 
       - name: Restore and publish
         working-directory: repos/${{ matrix.id }}
