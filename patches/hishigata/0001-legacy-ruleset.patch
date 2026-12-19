@@ -1,9 +1,9 @@
 diff --git a/osu.Game.Rulesets.Hishigata/Difficulty/HishigataLegacyScoreSimulator.cs b/osu.Game.Rulesets.Hishigata/Difficulty/HishigataLegacyScoreSimulator.cs
 new file mode 100644
-index 0000000..d21a9c1
+index 0000000..0ef5f39
 --- /dev/null
 +++ b/osu.Game.Rulesets.Hishigata/Difficulty/HishigataLegacyScoreSimulator.cs
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,16 @@
 +using System.Collections.Generic;
 +using osu.Game.Beatmaps;
 +using osu.Game.Rulesets.Mods;
@@ -13,20 +13,15 @@ index 0000000..d21a9c1
 +
 +public class HishigataLegacyScoreSimulator : ILegacyScoreSimulator
 +{
-+    // These methods are not implemented because they are not called for scores from osu!lazer.
-+    // Only legacy scores (from osu!stable) require these methods to be implemented.
-+    public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap)
-+    {
-+        throw new System.NotImplementedException();
-+    }
++    // Custom rulesets have no osu!stable legacy scores, so these values are only ever probed
++    // by the client's score conversion paths. Return neutral values rather than throwing so
++    // those paths (including the results screen) can always complete.
++    public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap) => default;
 +
-+    public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty)
-+    {
-+        throw new System.NotImplementedException();
-+    }
++    public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty) => 1;
 +}
 diff --git a/osu.Game.Rulesets.Hishigata/HishigataRuleset.cs b/osu.Game.Rulesets.Hishigata/HishigataRuleset.cs
-index 24b28a5..113d0da 100644
+index 8b17ba1..ae917d2 100644
 --- a/osu.Game.Rulesets.Hishigata/HishigataRuleset.cs
 +++ b/osu.Game.Rulesets.Hishigata/HishigataRuleset.cs
 @@ -17,13 +17,18 @@
@@ -49,7 +44,7 @@ index 24b28a5..113d0da 100644
          public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;
  
          public override string Description => "hishigata";
-@@ -113,7 +118,7 @@ public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0) =
+@@ -121,7 +126,7 @@ public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0)
                      Origin = Anchor.Centre,
                      Icon = FontAwesome.Solid.ChevronUp,
                      Size = new Vector2(25),

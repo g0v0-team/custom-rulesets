@@ -1,9 +1,9 @@
 diff --git a/osu.Game.Rulesets.Soyokaze/Difficulty/SoyokazeLegacyScoreSimulator.cs b/osu.Game.Rulesets.Soyokaze/Difficulty/SoyokazeLegacyScoreSimulator.cs
 new file mode 100644
-index 0000000..6eaf3c5
+index 0000000..b1061af
 --- /dev/null
 +++ b/osu.Game.Rulesets.Soyokaze/Difficulty/SoyokazeLegacyScoreSimulator.cs
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,16 @@
 +using System.Collections.Generic;
 +using osu.Game.Beatmaps;
 +using osu.Game.Rulesets.Mods;
@@ -13,20 +13,15 @@ index 0000000..6eaf3c5
 +
 +public class SoyokazeLegacyScoreSimulator : ILegacyScoreSimulator
 +{
-+    // These methods are not implemented because they are not called for scores from osu!lazer.
-+    // Only legacy scores (from osu!stable) require these methods to be implemented.
-+    public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap)
-+    {
-+        throw new System.NotImplementedException();
-+    }
++    // Custom rulesets have no osu!stable legacy scores, so these values are only ever probed
++    // by the client's score conversion paths. Return neutral values rather than throwing so
++    // those paths (including the results screen) can always complete.
++    public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap) => default;
 +
-+    public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty)
-+    {
-+        throw new System.NotImplementedException();
-+    }
++    public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty) => 1;
 +}
 diff --git a/osu.Game.Rulesets.Soyokaze/SoyokazeRuleset.cs b/osu.Game.Rulesets.Soyokaze/SoyokazeRuleset.cs
-index d92a94f..dc06a6c 100644
+index 5752948..b683723 100644
 --- a/osu.Game.Rulesets.Soyokaze/SoyokazeRuleset.cs
 +++ b/osu.Game.Rulesets.Soyokaze/SoyokazeRuleset.cs
 @@ -20,6 +20,7 @@ using osu.Game.Rulesets.Difficulty;

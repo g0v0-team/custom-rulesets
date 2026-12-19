@@ -1,0 +1,218 @@
+diff --git a/osu.Game.Rulesets.Tau/Objects/Drawables/DrawableSlider.Graphics.cs b/osu.Game.Rulesets.Tau/Objects/Drawables/DrawableSlider.Graphics.cs
+index 26ec0af..69ff237 100644
+--- a/osu.Game.Rulesets.Tau/Objects/Drawables/DrawableSlider.Graphics.cs
++++ b/osu.Game.Rulesets.Tau/Objects/Drawables/DrawableSlider.Graphics.cs
+@@ -10,7 +10,6 @@
+ using osu.Framework.Graphics.Textures;
+ using osuTK;
+ using osuTK.Graphics;
+-using SixLabors.ImageSharp.PixelFormats;
+ 
+ namespace osu.Game.Rulesets.Tau.Objects.Drawables
+ {
+@@ -23,19 +22,27 @@ private static Texture generateSmoothPathTexture(IRenderer renderer, float radiu
+             const float aa_portion = 0.02f;
+             int textureWidth = (int)radius * 2;
+ 
+-            var raw = new SixLabors.ImageSharp.Image<Rgba32>(textureWidth, 1);
++            var pixels = new byte[textureWidth * 4];
+ 
+             for (int i = 0; i < textureWidth; i++)
+             {
+                 float progress = (float)i / (textureWidth - 1);
+ 
+                 var colour = colourAt(progress);
+-                raw[i, 0] = new Rgba32(colour.R, colour.G, colour.B, colour.A * Math.Min(progress / aa_portion, 1));
++                float alpha = colour.A * Math.Min(progress / aa_portion, 1);
++
++                pixels[i * 4] = toByte(colour.R);
++                pixels[i * 4 + 1] = toByte(colour.G);
++                pixels[i * 4 + 2] = toByte(colour.B);
++                pixels[i * 4 + 3] = toByte(alpha);
+             }
+ 
+             var texture = renderer.CreateTexture(textureWidth, 1, true);
+-            texture.SetData(new TextureUpload(raw));
++            using (var stream = PngEncoder.EncodeRgba(pixels, textureWidth, 1))
++                texture.SetData(new TextureUpload(stream));
+             return texture;
++
++            static byte toByte(float value) => (byte)Math.Clamp((int)Math.Round(value * 255f), 0, 255);
+         }
+ 
+         public partial class SliderPath : Drawable
+diff --git a/osu.Game.Rulesets.Tau/PngEncoder.cs b/osu.Game.Rulesets.Tau/PngEncoder.cs
+new file mode 100644
+index 0000000..4370e4d
+--- /dev/null
++++ b/osu.Game.Rulesets.Tau/PngEncoder.cs
+@@ -0,0 +1,117 @@
++using System;
++using System.IO;
++using System.IO.Compression;
++using System.Text;
++
++namespace osu.Game.Rulesets.Tau
++{
++    /// <summary>
++    /// Minimal RGBA PNG encoder used to create small runtime textures without depending on ImageSharp.
++    /// </summary>
++    internal static class PngEncoder
++    {
++        private static readonly uint[] crc_table = create_crc_table();
++
++        public static MemoryStream EncodeRgba(byte[] pixels, int width, int height)
++        {
++            if (width <= 0 || height <= 0)
++                throw new ArgumentOutOfRangeException(nameof(width), "Texture dimensions must be positive.");
++
++            if (pixels.Length != width * height * 4)
++                throw new ArgumentException("Pixel buffer size does not match the given dimensions.", nameof(pixels));
++
++            var stream = new MemoryStream();
++            stream.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
++
++            using (var header = new MemoryStream())
++            {
++                writeInt32(header, width);
++                writeInt32(header, height);
++                header.WriteByte(8); // bit depth
++                header.WriteByte(6); // colour type: RGBA
++                header.WriteByte(0); // compression method
++                header.WriteByte(0); // filter method
++                header.WriteByte(0); // interlace method
++                writeChunk(stream, "IHDR", header.ToArray());
++            }
++
++            using (var raw = new MemoryStream((width * 4 + 1) * height))
++            {
++                for (int y = 0; y < height; y++)
++                {
++                    raw.WriteByte(0); // filter type: none
++                    raw.Write(pixels, y * width * 4, width * 4);
++                }
++
++                using (var compressed = new MemoryStream())
++                {
++                    using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, true))
++                        zlib.Write(raw.GetBuffer(), 0, (int)raw.Length);
++
++                    writeChunk(stream, "IDAT", compressed.ToArray());
++                }
++            }
++
++            writeChunk(stream, "IEND", Array.Empty<byte>());
++
++            stream.Position = 0;
++            return stream;
++        }
++
++        private static void writeChunk(Stream stream, string type, byte[] data)
++        {
++            byte[] typeBytes = Encoding.ASCII.GetBytes(type);
++
++            writeInt32(stream, data.Length);
++            stream.Write(typeBytes);
++            stream.Write(data);
++            writeUInt32(stream, crc32(typeBytes, data));
++        }
++
++        private static void writeInt32(Stream stream, int value)
++        {
++            stream.WriteByte((byte)(value >> 24));
++            stream.WriteByte((byte)(value >> 16));
++            stream.WriteByte((byte)(value >> 8));
++            stream.WriteByte((byte)value);
++        }
++
++        private static void writeUInt32(Stream stream, uint value)
++        {
++            stream.WriteByte((byte)(value >> 24));
++            stream.WriteByte((byte)(value >> 16));
++            stream.WriteByte((byte)(value >> 8));
++            stream.WriteByte((byte)value);
++        }
++
++        private static uint crc32(byte[] type, byte[] data)
++        {
++            uint crc = 0xFFFFFFFF;
++
++            foreach (byte value in type)
++                crc = crc_table[(crc ^ value) & 0xFF] ^ (crc >> 8);
++
++            foreach (byte value in data)
++                crc = crc_table[(crc ^ value) & 0xFF] ^ (crc >> 8);
++
++            return crc ^ 0xFFFFFFFF;
++        }
++
++        private static uint[] create_crc_table()
++        {
++            var table = new uint[256];
++
++            for (uint i = 0; i < table.Length; i++)
++            {
++                uint value = i;
++
++                for (int bit = 0; bit < 8; bit++)
++                    value = (value & 1) != 0 ? 0xEDB88320 ^ (value >> 1) : value >> 1;
++
++                table[i] = value;
++            }
++
++            return table;
++        }
++    }
++}
+diff --git a/osu.Game.Rulesets.Tau/UI/TauResumeOverlay.cs b/osu.Game.Rulesets.Tau/UI/TauResumeOverlay.cs
+index 2ede097..f9c426d 100644
+--- a/osu.Game.Rulesets.Tau/UI/TauResumeOverlay.cs
++++ b/osu.Game.Rulesets.Tau/UI/TauResumeOverlay.cs
+@@ -16,8 +16,6 @@
+ using osu.Game.Screens.Play;
+ using osuTK;
+ using osuTK.Graphics;
+-using SixLabors.ImageSharp;
+-using SixLabors.ImageSharp.PixelFormats;
+ 
+ namespace osu.Game.Rulesets.Tau.UI
+ {
+@@ -128,24 +126,24 @@ private Texture generateTexture(IRenderer renderer, float opacity)
+             {
+                 const int width = 128;
+ 
+-                var image = new Image<Rgba32>(width, 1);
++                var pixels = new byte[width * 4];
+                 var gradientTextureHorizontal = renderer.CreateTexture(1, width, true);
+ 
+-                image.ProcessPixelRows(rows =>
++                for (int i = 0; i < width; i++)
+                 {
+-                    var row = rows.GetRowSpan(0);
+-
+-                    for (int i = 0; i < width; i++)
+-                    {
+-                        var alpha = (float)i / (width - 1);
+-                        alpha = 1 - alpha;
+-                        alpha *= opacity;
+-                        alpha += 0.025f;
+-                        row[i] = new Rgba32(1f, 1f, 1f, alpha);
+-                    }
+-                });
++                    var alpha = (float)i / (width - 1);
++                    alpha = 1 - alpha;
++                    alpha *= opacity;
++                    alpha += 0.025f;
++
++                    pixels[i * 4] = 255;
++                    pixels[i * 4 + 1] = 255;
++                    pixels[i * 4 + 2] = 255;
++                    pixels[i * 4 + 3] = (byte)Math.Clamp((int)Math.Round(alpha * 255f), 0, 255);
++                }
+ 
+-                gradientTextureHorizontal.SetData(new TextureUpload(image));
++                using (var stream = PngEncoder.EncodeRgba(pixels, width, 1))
++                    gradientTextureHorizontal.SetData(new TextureUpload(stream));
+ 
+                 return gradientTextureHorizontal;
+             }

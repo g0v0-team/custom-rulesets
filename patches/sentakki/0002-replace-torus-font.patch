@@ -1,0 +1,57 @@
+diff --git a/osu.Game.Rulesets.Sentakki/SentakkiRuleset.cs b/osu.Game.Rulesets.Sentakki/SentakkiRuleset.cs
+index 2c12f060..aebd20a1 100644
+--- a/osu.Game.Rulesets.Sentakki/SentakkiRuleset.cs
++++ b/osu.Game.Rulesets.Sentakki/SentakkiRuleset.cs
+@@ -321,7 +321,7 @@ private void load(GameHost host)
+                         {
+                             Text = "DEV",
+                             Colour = Color4.Gray,
+-                            Font = OsuFont.Torus.With(size: 32, weight: FontWeight.Bold),
++                            Font = OsuFont.GetFont(size: 32, weight: FontWeight.Bold),
+                             Anchor = Anchor.Centre,
+                             Origin = Anchor.Centre,
+                         }
+diff --git a/osu.Game.Rulesets.Sentakki/Statistics/JudgementChart.cs b/osu.Game.Rulesets.Sentakki/Statistics/JudgementChart.cs
+index aa141931..d524f137 100644
+--- a/osu.Game.Rulesets.Sentakki/Statistics/JudgementChart.cs
++++ b/osu.Game.Rulesets.Sentakki/Statistics/JudgementChart.cs
+@@ -71,7 +71,7 @@ public JudgementChart(IReadOnlyList<HitEvent> hitEvents)
+             {
+                 Origin = Anchor.Centre,
+                 Anchor = Anchor.Centre,
+-                Font = OsuFont.Torus.With(size: 20, weight: FontWeight.Bold),
++                Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold),
+                 Text = entry.Item1,
+                 Colour = specialColor,
+                 Alpha = commonAlpha
+@@ -111,7 +111,7 @@ protected override Drawable CreateHeader(int index, TableColumn? column)
+         {
+             Origin = Anchor.Centre,
+             Anchor = Anchor.Centre,
+-            Font = OsuFont.Torus.With(size: 20, weight: FontWeight.Bold),
++            Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold),
+             Text = text,
+             Colour = colour
+         };
+@@ -151,7 +151,7 @@ public TotalNoteCounter(int value, bool bold = false)
+         {
+             Anchor = Anchor.Centre,
+             Origin = Anchor.Centre,
+-            Font = OsuFont.Torus.With(size: 20, weight: bold ? FontWeight.Bold : FontWeight.Regular),
++            Font = OsuFont.GetFont(size: 20, weight: bold ? FontWeight.Bold : FontWeight.Regular),
+         };
+ 
+         protected override void LoadComplete()
+diff --git a/osu.Game.Rulesets.Sentakki/UI/Components/LiveCounter.cs b/osu.Game.Rulesets.Sentakki/UI/Components/LiveCounter.cs
+index 001a6483..eca610af 100644
+--- a/osu.Game.Rulesets.Sentakki/UI/Components/LiveCounter.cs
++++ b/osu.Game.Rulesets.Sentakki/UI/Components/LiveCounter.cs
+@@ -108,7 +108,7 @@ protected override OsuSpriteText CreateSpriteText()
+             {
+                 Anchor = Anchor.Centre,
+                 Origin = Anchor.Centre,
+-                Font = OsuFont.Torus.With(size: 40, weight: FontWeight.SemiBold),
++                Font = OsuFont.GetFont(size: 40, weight: FontWeight.SemiBold),
+                 ShadowColour = Color4.Gray,
+             };
+         }

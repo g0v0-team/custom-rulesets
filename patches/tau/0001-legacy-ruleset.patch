@@ -1,9 +1,9 @@
 diff --git a/osu.Game.Rulesets.Tau/Difficulty/TauLegacyScoreSimulator.cs b/osu.Game.Rulesets.Tau/Difficulty/TauLegacyScoreSimulator.cs
 new file mode 100644
-index 0000000..72629ab
+index 0000000..99070fe
 --- /dev/null
 +++ b/osu.Game.Rulesets.Tau/Difficulty/TauLegacyScoreSimulator.cs
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,16 @@
 +using System.Collections.Generic;
 +using osu.Game.Beatmaps;
 +using osu.Game.Rulesets.Mods;
@@ -13,23 +13,18 @@ index 0000000..72629ab
 +
 +public class TauLegacyScoreSimulator : ILegacyScoreSimulator
 +{
-+    // These methods are not implemented because they are not called for scores from osu!lazer.
-+    // Only legacy scores (from osu!stable) require these methods to be implemented.
-+    public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap)
-+    {
-+        throw new System.NotImplementedException();
-+    }
++    // Custom rulesets have no osu!stable legacy scores, so these values are only ever probed
++    // by the client's score conversion paths. Return neutral values rather than throwing so
++    // those paths (including the results screen) can always complete.
++    public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap) => default;
 +
-+    public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty)
-+    {
-+        throw new System.NotImplementedException();
-+    }
++    public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty) => 1;
 +}
 diff --git a/osu.Game.Rulesets.Tau/TauRuleset.cs b/osu.Game.Rulesets.Tau/TauRuleset.cs
-index 80560e5..3401cc4 100644
+index 89a45a9..c6b4ddb 100644
 --- a/osu.Game.Rulesets.Tau/TauRuleset.cs
 +++ b/osu.Game.Rulesets.Tau/TauRuleset.cs
-@@ -16,6 +16,7 @@
+@@ -15,6 +15,7 @@
  using osu.Game.Rulesets.Mods;
  using osu.Game.Rulesets.Replays.Types;
  using osu.Game.Rulesets.Scoring;
@@ -37,7 +32,7 @@ index 80560e5..3401cc4 100644
  using osu.Game.Rulesets.Tau.Beatmaps;
  using osu.Game.Rulesets.Tau.Configuration;
  using osu.Game.Rulesets.Tau.Difficulty;
-@@ -32,8 +33,12 @@
+@@ -31,8 +32,12 @@
  
  namespace osu.Game.Rulesets.Tau
  {

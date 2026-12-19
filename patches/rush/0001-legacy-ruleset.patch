@@ -1,9 +1,9 @@
 diff --git a/osu.Game.Rulesets.Rush/Difficulty/RushLegacyScoreSimulator.cs b/osu.Game.Rulesets.Rush/Difficulty/RushLegacyScoreSimulator.cs
 new file mode 100644
-index 0000000..5c930ea
+index 0000000..08f0f36
 --- /dev/null
 +++ b/osu.Game.Rulesets.Rush/Difficulty/RushLegacyScoreSimulator.cs
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,20 @@
 +// Copyright (c) Shane Woolcock. Licensed under the MIT Licence.
 +// See the LICENCE file in the repository root for full licence text.
 +
@@ -16,21 +16,16 @@ index 0000000..5c930ea
 +{
 +    public class RushLegacyScoreSimulator : ILegacyScoreSimulator
 +    {
-+        // These methods are not implemented because they are not called for scores from osu!lazer.
-+        // Only legacy scores (from osu!stable) require these methods to be implemented.
-+        public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap)
-+        {
-+            throw new System.NotImplementedException();
-+        }
++        // Custom rulesets have no osu!stable legacy scores, so these values are only ever probed
++        // by the client's score conversion paths. Return neutral values rather than throwing so
++        // those paths (including the results screen) can always complete.
++        public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap) => default;
 +
-+        public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty)
-+        {
-+            throw new System.NotImplementedException();
-+        }
++        public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty) => 1;
 +    }
 +}
 diff --git a/osu.Game.Rulesets.Rush/RushRuleset.cs b/osu.Game.Rulesets.Rush/RushRuleset.cs
-index 4e80fc7..e4d299d 100644
+index cd8f89a..410108c 100644
 --- a/osu.Game.Rulesets.Rush/RushRuleset.cs
 +++ b/osu.Game.Rulesets.Rush/RushRuleset.cs
 @@ -17,19 +17,25 @@
