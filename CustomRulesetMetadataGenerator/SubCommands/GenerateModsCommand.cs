@@ -57,17 +57,46 @@ namespace CustomRulesetGenerator.SubCommands
 
         private static IEnumerable<dynamic> GetDefinitionsForRuleset(Ruleset ruleset)
         {
-            IEnumerable<Mod> allMods = ruleset.CreateAllMods();
+            Mod[] allMods = ruleset.CreateAllMods().ToArray();
+            Dictionary<string, HashSet<string>> directIncompatibleMods = new();
 
-            IEnumerable<Mod> enumerable = allMods as Mod[] ?? allMods.ToArray();
-            return enumerable.Select(mod => new
+            foreach (Mod mod in allMods)
+            {
+                if (!directIncompatibleMods.TryGetValue(mod.Acronym, out HashSet<string>? incompatible))
+                    directIncompatibleMods[mod.Acronym] = incompatible = new HashSet<string>();
+
+                foreach (Mod other in allMods)
+                {
+                    if (mod.IncompatibleMods.Any(t => t.IsInstanceOfType(other)))
+                        incompatible.Add(other.Acronym);
+                }
+            }
+
+            // Always generate bidirectional entries, even if only one side declares the incompatibility
+            // or multiple mods share the same acronym.
+            Dictionary<string, HashSet<string>> incompatibleMods = directIncompatibleMods.ToDictionary(
+                pair => pair.Key,
+                pair => new HashSet<string>(pair.Value));
+
+            foreach ((string acronym, HashSet<string> incompatible) in directIncompatibleMods)
+            {
+                foreach (string other in incompatible)
+                {
+                    if (incompatibleMods.TryGetValue(other, out HashSet<string>? reciprocal))
+                        reciprocal.Add(acronym);
+                }
+            }
+
+            return allMods.Select(mod => new
             {
                 mod.Acronym,
                 mod.Name,
                 Description = mod.Description.ToString(),
                 Type = mod.Type.ToString(),
                 Settings = GetSettingsDefinitions(mod),
-                IncompatibleMods = GetAllImplementations(mod.IncompatibleMods),
+                IncompatibleMods = allMods.Select(other => other.Acronym)
+                    .Distinct()
+                    .Where(incompatibleMods[mod.Acronym].Contains),
                 mod.RequiresConfiguration,
                 mod.UserPlayable,
                 mod.ValidForMultiplayer,
@@ -75,15 +104,6 @@ namespace CustomRulesetGenerator.SubCommands
                 mod.ValidForMultiplayerAsFreeMod,
                 mod.AlwaysValidForSubmission,
             });
-
-            IEnumerable<string> GetAllImplementations(Type[] incompatibleTypes)
-            {
-                foreach (Mod mod in enumerable)
-                {
-                    if (incompatibleTypes.Any(t => t.IsInstanceOfType(mod)))
-                        yield return mod.Acronym;
-                }
-            }
 
             IEnumerable<dynamic> GetSettingsDefinitions(Mod mod)
             {
