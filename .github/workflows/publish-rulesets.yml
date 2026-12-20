@@ -237,7 +237,7 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
-    needs: build
+    needs: [version, build]
     if: startsWith(github.ref, 'refs/tags/')
     steps:
       - name: Checkout repository
@@ -262,11 +262,17 @@ jobs:
           fi
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
+      - name: Install .NET 10.0.x
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
       - name: Publish release
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.version.outputs.tag }}
+          RULESET_VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -283,6 +289,10 @@ jobs:
             echo "::error title=Release skipped (${TAG_NAME})::No ruleset DLL was built successfully; no release was created"
             exit 1
           fi
+
+          mkdir current-rulesets
+          cp "${assets[@]}" current-rulesets/
+          dotnet run --project CustomRulesetMetadataGenerator -- manifest ./current-rulesets "$RULESET_VERSION" -o manifest.json
 
           expected=()
           for dir in patches/*/; do
@@ -314,7 +324,7 @@ jobs:
             notes+=$'\n\n'"Resource packages (ruleset DLL + localized resources + manifest.json): ${package_names[*]}"
           fi
 
-          gh release create "$TAG_NAME" "${assets[@]}" "${packages[@]}" --title "$TAG_NAME" --notes "$notes"
+          gh release create "$TAG_NAME" "${assets[@]}" "${packages[@]}" manifest.json --title "$TAG_NAME" --notes "$notes"
 
   update-definitions:
     runs-on: ubuntu-latest
@@ -399,7 +409,6 @@ jobs:
       - name: Generate definitions
         shell: bash
         env:
-          RULESET_VERSION: ${{ steps.version.outputs.tag }}
           PARTIAL: ${{ steps.collect.outputs.partial }}
         run: |
           set -euo pipefail
@@ -424,12 +433,6 @@ jobs:
           else
             cp ./mods.generated.json ../server-repo/static/mods.json
           fi
-
-          dotnet run --project CustomRulesetMetadataGenerator -- ruleset-version ./current-rulesets "$RULESET_VERSION" -o ../server-repo/static/custom_ruleset_version_hash.json --current ../server-repo/static/custom_ruleset_version_hash.json
-
-          python3 scripts/update-version-packages.py \
-            --metadata ../server-repo/static/custom_ruleset_version_hash.json \
-            --packages-root ../release-assets
 
           if [ "$PARTIAL" = "true" ]; then
             echo "Skipping schema generation because some rulesets failed to build."

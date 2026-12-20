@@ -28,7 +28,7 @@ namespace CustomRulesetGenerator
             return
                 parsedResult.MapResult(
                     (GenerateModsOptions opts) => new GenerateModsCommand(opts).Execute(),
-                    (GenerateVersionOptions opts) => new GenerateVersionCommand(opts).Execute(),
+                    (GenerateManifestOptions opts) => new GenerateManifestCommand(opts).Execute(),
                     (GenerateSchemasOptions opts) => new GenerateSchemasCommand(opts).Execute(),
                     errs => DisplayHelp(parsedResult));
         }
