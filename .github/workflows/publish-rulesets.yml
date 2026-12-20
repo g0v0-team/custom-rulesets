@@ -8,7 +8,7 @@ on:
       - '*'
     paths:
       - "patches/**"
-      - "scripts/**"
+      - "tools/**"
       - ".github/workflows/publish-rulesets.yml"
   schedule:
     - cron: '0 0 * * *'
@@ -196,28 +196,22 @@ jobs:
           mkdir -p "artifacts/${RULESET_ID}"
           cp "$source" "artifacts/${RULESET_ID}/${{ matrix.dll }}"
 
-      - name: Package ruleset resources
-        id: package
+      - name: Embed localized satellites
+        id: embed
         if: steps.collect.outcome == 'success'
         continue-on-error: true
         shell: bash
         env:
           RULESET_ID: ${{ matrix.id }}
-          RULESET_VERSION: ${{ needs.version.outputs.version }}
-          RULESET_REPOSITORY: ${{ matrix.repository }}
+          RULESET_DLL: ${{ matrix.dll }}
         run: |
           set -euo pipefail
 
-          upstream_commit="$(git -C "repos/${RULESET_ID}" rev-parse HEAD)"
-          if ! python3 scripts/package-ruleset.py \
-            --build-dir "build/${RULESET_ID}" \
-            --dll "${{ matrix.dll }}" \
-            --ruleset-id "$RULESET_ID" \
-            --version "$RULESET_VERSION" \
-            --repository "$RULESET_REPOSITORY" \
-            --upstream-commit "$upstream_commit" \
-            --output-dir "artifacts/${RULESET_ID}"; then
-            echo "::warning title=Resource package failed ($RULESET_ID)::Failed to package localized resource assemblies; the standalone DLL will still be released"
+          if ! dotnet run --project tools/EmbedSatellites -- \
+            "build/${RULESET_ID}" \
+            "${RULESET_DLL}" \
+            "artifacts/${RULESET_ID}/${RULESET_DLL}"; then
+            echo "::warning title=Satellite embedding failed ($RULESET_ID)::Failed to embed localized resource assemblies; the standalone DLL without translations will be released"
             exit 1
           fi
 
@@ -284,7 +278,6 @@ jobs:
             esac
             assets+=("$dll")
           done
-          packages=(release-assets/*/*.zip)
           if [ ${#assets[@]} -eq 0 ]; then
             echo "::error title=Release skipped (${TAG_NAME})::No ruleset DLL was built successfully; no release was created"
             exit 1
@@ -316,15 +309,12 @@ jobs:
             echo "::warning title=Skipped rulesets (${TAG_NAME})::The following rulesets were not included in this release: ${missing[*]}"
           fi
 
-          if [ ${#packages[@]} -gt 0 ]; then
-            package_names=()
-            for package in "${packages[@]}"; do
-              package_names+=("$(basename "$package")")
-            done
-            notes+=$'\n\n'"Resource packages (ruleset DLL + localized resources + manifest.json): ${package_names[*]}"
+          if [ ! -f manifest.json ]; then
+            echo "::error title=Release skipped (${TAG_NAME})::manifest.json was not generated"
+            exit 1
           fi
 
-          gh release create "$TAG_NAME" "${assets[@]}" "${packages[@]}" manifest.json --title "$TAG_NAME" --notes "$notes"
+          gh release create "$TAG_NAME" "${assets[@]}" manifest.json --title "$TAG_NAME" --notes "$notes"
 
   update-definitions:
     runs-on: ubuntu-latest

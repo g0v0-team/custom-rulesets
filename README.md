@@ -31,19 +31,42 @@ The tag is stamped into the built assemblies, so `Assembly.GetName().Version` re
 Builds which are not triggered by a tag (scheduled runs and pushes touching `patches/**`) are stamped
 with the date-based version of the day instead (for example `2026.912.0`) and are not released.
 
-### Resource packages
+### Embedded localized resources
 
-Rulesets with localized resources also publish a zip package next to the standalone DLL:
+Each built ruleset is published as a single `osu.Game.Rulesets.<Name>.dll`. Localized satellite assemblies
+produced by the build (`<culture>/osu.Game.Rulesets.<Name>.resources.dll`) are embedded into the main
+assembly as manifest resources named `osu.Game.Rulesets.<Name>.satellites.<culture>` by
+`tools/EmbedSatellites` (Mono.Cecil) before upload. The client resolves these embedded satellites on
+demand through `RulesetStore`, so only the main DLL is downloaded and installed and no culture directories
+are shipped next to it.
 
-- `osu.Game.Rulesets.<Name>.dll` — the standalone ruleset assembly, used for version hashes and the
-  existing single-DLL installation flow;
-- `osu.Game.Rulesets.<Name>-<version>.zip` — contains the same `osu.Game.Rulesets.<Name>.dll` at the
-  archive root, every `osu.Game.Rulesets.<Name>.resources.dll` under its `<culture>/` directory, and a
-  `manifest.json` describing the version, upstream commit, referenced `ppy.osu.Game` version and
-  SHA-256 hashes of all files.
+### Release manifest
 
-Resource packages are built by `scripts/package-ruleset.py` from the publish output and only include
-ruleset-owned files (shared framework/game dependencies, `deps.json` and symbols are excluded).
+Every release publishes a `manifest.json` asset describing the downloadable DLL for each built ruleset.
+The manifest is keyed by ruleset short name and records the SHA-256 checksum, file name and size of the
+published DLL (including the embedded satellites). The special `$version` key marks the release version
+the entries were built for:
+
+```json
+{
+  "$version": "2026.1219.0",
+  "Sentakki": {
+    "sha256sum": "<sha256 hex digest>",
+    "filename": "osu.Game.Rulesets.Sentakki.dll",
+    "size": 123456
+  },
+  "tau": {
+    "sha256sum": "<sha256 hex digest>",
+    "filename": "osu.Game.Rulesets.Tau.dll",
+    "size": 234567
+  }
+}
+```
+
+The manifest is generated after the localized resources have been embedded, and rulesets that failed to
+build are omitted from it. The server reads these release manifests periodically to merge new versions
+into its ruleset version table, so `custom_ruleset_version_hash.json` is no longer generated in the server
+repository.
 
 ## Use CustomRulesetMetadataGenerator to generate metadata for rulesets
 
