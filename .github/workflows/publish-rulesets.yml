@@ -427,6 +427,10 @@ jobs:
 
           dotnet run --project CustomRulesetMetadataGenerator -- ruleset-version ./current-rulesets "$RULESET_VERSION" -o ../server-repo/static/custom_ruleset_version_hash.json --current ../server-repo/static/custom_ruleset_version_hash.json
 
+          python3 scripts/update-version-packages.py \
+            --metadata ../server-repo/static/custom_ruleset_version_hash.json \
+            --packages-root ../release-assets
+
           if [ "$PARTIAL" = "true" ]; then
             echo "Skipping schema generation because some rulesets failed to build."
           else

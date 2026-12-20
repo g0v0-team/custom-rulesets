@@ -21,11 +21,24 @@ namespace CustomRulesetGenerator.SubCommands
         public string? CurrentVersionFile { get; set; }
     }
 
+    public class VersionPackage
+    {
+        [JsonProperty("size")] public long Size { get; set; }
+
+        [JsonProperty("sha256")] public string Sha256 { get; set; } = "";
+    }
+
     public class VersionEntry
     {
         [JsonProperty("latest-version")] public string LatestVersion { get; set; } = "";
 
         [JsonProperty("versions")] public Dictionary<string, string> Versions { get; set; } = new();
+
+        [JsonProperty("assembly-name", NullValueHandling = NullValueHandling.Ignore)]
+        public string? AssemblyName { get; set; }
+
+        [JsonProperty("packages", NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<string, VersionPackage>? Packages { get; set; }
     }
 
     public class GenerateVersionCommand(GenerateVersionOptions options) : ISubCommand
@@ -91,6 +104,7 @@ namespace CustomRulesetGenerator.SubCommands
             }
 
             entry.Versions[newVersion] = md5;
+            entry.AssemblyName = ruleset.GetType().Assembly.GetName().Name;
             if (VersionHelper.CompareVersionDates(newVersion, entry.LatestVersion) > 0)
             {
                 entry.LatestVersion = newVersion;
