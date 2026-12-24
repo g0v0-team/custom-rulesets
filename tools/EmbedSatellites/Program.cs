@@ -63,7 +63,7 @@ internal static class Program
             }
             else
             {
-                embedSatellites(mainPath, assemblyName, satellites, temporaryPath);
+                embedSatellites(publishDir, mainPath, assemblyName, satellites, temporaryPath);
                 Console.WriteLine($"Embedded {satellites.Count} satellite assemblies into {dllName}: {string.Join(", ", satellites.Select(s => s.culture))}");
             }
 
@@ -106,12 +106,22 @@ internal static class Program
         return satellites;
     }
 
-    private static void embedSatellites(string mainPath, string assemblyName, List<(string culture, string path)> satellites, string outputPath)
+    private static void embedSatellites(string publishDir, string mainPath, string assemblyName, List<(string culture, string path)> satellites, string outputPath)
     {
         byte[] mainBytes = File.ReadAllBytes(mainPath);
 
+        // Cecil has to resolve the ruleset's referenced assemblies (osu.Framework, osu.Game, osuTK, ...)
+        // while rebuilding metadata, so point its resolver at the publish directory containing them.
+        using var resolver = new DefaultAssemblyResolver();
+        resolver.AddSearchDirectory(Path.GetFullPath(publishDir));
+        resolver.AddSearchDirectory(Path.GetDirectoryName(typeof(object).Assembly.Location)!);
+
         using var input = new MemoryStream(mainBytes, writable: false);
-        using var module = ModuleDefinition.ReadModule(input, new ReaderParameters { ReadingMode = ReadingMode.Immediate });
+        using var module = ModuleDefinition.ReadModule(input, new ReaderParameters
+        {
+            ReadingMode = ReadingMode.Immediate,
+            AssemblyResolver = resolver
+        });
 
         if (module.Assembly.Name.HasPublicKey)
             throw new InvalidOperationException($"{assemblyName} is strong-name signed; embedding manifest resources would invalidate its signature");
