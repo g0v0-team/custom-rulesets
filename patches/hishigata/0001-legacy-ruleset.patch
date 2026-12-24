@@ -21,7 +21,7 @@ index 0000000..0ef5f39
 +    public double GetLegacyScoreMultiplier(IReadOnlyList<Mod> mods, LegacyBeatmapConversionDifficultyInfo difficulty) => 1;
 +}
 diff --git a/osu.Game.Rulesets.Hishigata/HishigataRuleset.cs b/osu.Game.Rulesets.Hishigata/HishigataRuleset.cs
-index 8b17ba1..ae917d2 100644
+index 5afa897..f61e5cf 100644
 --- a/osu.Game.Rulesets.Hishigata/HishigataRuleset.cs
 +++ b/osu.Game.Rulesets.Hishigata/HishigataRuleset.cs
 @@ -17,13 +17,18 @@
@@ -44,12 +44,3 @@ index 8b17ba1..ae917d2 100644
          public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;
  
          public override string Description => "hishigata";
-@@ -121,7 +126,7 @@ public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0)
-                     Origin = Anchor.Centre,
-                     Icon = FontAwesome.Solid.ChevronUp,
-                     Size = new Vector2(25),
--                    Position = new Vector2(0,-2f)
-+                    Position = new Vector2(0, -2f)
-                 },
-             }
-         };
